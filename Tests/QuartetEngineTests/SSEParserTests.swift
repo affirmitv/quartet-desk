@@ -12,6 +12,26 @@ final class SSELineSplitterTests: XCTestCase {
         XCTAssertNil(splitter.flushRemainder())
     }
 
+    func testBareCRDispatchesEventsWithoutWaitingForLF() {
+        var splitter = SSELineSplitter()
+        var parser = SSEParser()
+        var events: [SSEEvent] = []
+        for byte in "data: héllo\r\rdata: next\r\n\r".utf8 {
+            if let line = splitter.feed(byte), let event = parser.feed(line: line) {
+                events.append(event)
+            }
+        }
+        XCTAssertEqual(events, [SSEEvent(data: "héllo"), SSEEvent(data: "next")])
+        XCTAssertNil(splitter.flushRemainder())
+    }
+
+    func testMixedTerminatorsPreserveBlankLinesAndPartialTail() {
+        var splitter = SSELineSplitter()
+        let lines = "a\r\nb\r\r\n\ntail".utf8.compactMap { splitter.feed($0) }
+        XCTAssertEqual(lines, ["a", "b", "", ""])
+        XCTAssertEqual(splitter.flushRemainder(), "tail")
+    }
+
     func testFlushRemainderReturnsUnterminatedTail() {
         var splitter = SSELineSplitter()
         for byte in Array("data: partial".utf8) {
